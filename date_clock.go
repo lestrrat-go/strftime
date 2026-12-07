@@ -11,32 +11,28 @@ type dateClock struct {
 	clock   bool
 }
 
-func compileDateClock(pattern string) dateClock {
+type compiledDateClock struct {
+	dateClock
+
+	names bool
+}
+
+func compileDateClock(pattern string) compiledDateClock {
 	if !strings.Contains(pattern, "%") {
-		return dateClock{}
+		return compiledDateClock{}
 	}
 
-	var run dateClock
+	var run compiledDateClock
 	fields := 0
 	for i := 0; i < len(pattern); i++ {
 		switch pattern[i] {
 		case '%':
 			if i+1 == len(pattern) {
-				return dateClock{}
+				return compiledDateClock{}
 			}
 			switch pattern[i+1] {
-			case 'Y', 'm', 'd':
-				run.date = true
-				fields++
-			case 'H', 'M', 'S':
-				run.clock = true
-				fields++
-			case 'F':
-				run.date = true
-				fields += 3
-			case 'R', 'T':
-				run.clock = true
-				fields += 2
+			case 'a', 'b':
+				run.names = true
 			case 'z':
 				// The default -0700 layout starts at a token boundary
 				// after any of the fields and literals accepted here.
@@ -44,22 +40,94 @@ func compileDateClock(pattern string) dateClock {
 					run.pattern = pattern[:i]
 					return run
 				}
-				return dateClock{}
+				return compiledDateClock{}
 			default:
-				return dateClock{}
+				n := run.addNumericField(pattern[i+1])
+				if n == 0 {
+					return compiledDateClock{}
+				}
+				fields += n
 			}
 			i++
-		case ' ', '-', '/', ':', 'T', '[', ']':
+		case ' ', '-', '/', ':', ',', 'T', '[', ']':
 			// These bytes cannot form a time layout token with the fields above.
+		case 'G':
+			if !strings.HasPrefix(pattern[i:], "GMT") {
+				return compiledDateClock{}
+			}
+			i += len("GMT") - 1
 		default:
-			return dateClock{}
+			return compiledDateClock{}
 		}
 	}
 	if fields < 2 {
-		return dateClock{}
+		return compiledDateClock{}
 	}
 	run.pattern = pattern
 	return run
+}
+
+func (run *dateClock) addNumericField(spec byte) int {
+	switch spec {
+	case 'Y', 'm', 'd':
+		run.date = true
+		return 1
+	case 'H', 'M', 'S':
+		run.clock = true
+		return 1
+	case 'F':
+		run.date = true
+		return 3
+	case 'R', 'T':
+		run.clock = true
+		return 2
+	default:
+		return 0
+	}
+}
+
+// Split name fields from the numeric runs so the formatter for each run
+// only needs to dispatch numeric fields.
+func (run dateClock) mixedAppenders() appenderList {
+	var list appenderList
+	var part dateClock
+	start := 0
+	for i := 0; i < len(run.pattern); i++ {
+		if run.pattern[i] != '%' {
+			continue
+		}
+		i++
+		spec := run.pattern[i]
+		if spec == 'a' || spec == 'b' {
+			list = part.appendPart(list, run.pattern[start:i-1])
+			list = append(list, abbreviatedDateClockName(spec))
+			start = i + 1
+			part = dateClock{}
+			continue
+		}
+		part.addNumericField(spec)
+	}
+	return part.appendPart(list, run.pattern[start:])
+}
+
+func (run dateClock) appendPart(list appenderList, pattern string) appenderList {
+	if pattern == "" {
+		return list
+	}
+	if !run.date && !run.clock {
+		return append(list, Verbatim(pattern))
+	}
+	run.pattern = pattern
+	return append(list, run)
+}
+
+type abbreviatedDateClockName byte
+
+func (spec abbreviatedDateClockName) Append(dst []byte, t time.Time) []byte {
+	if spec == 'a' {
+		return append(dst, t.Weekday().String()[:3]...)
+	}
+	return append(dst, t.Month().String()[:3]...)
 }
 
 func (run dateClock) Append(dst []byte, t time.Time) []byte {

@@ -28,6 +28,8 @@ func TestDateClockCompatibility(t *testing.T) {
 		"", "literal 2006-01-02 Mon", "%Y-%m-%d", "%Y-%m-%dT%H:%M:%S", "%F %T", "%R", "%T",
 		"[%Y-%m-%dT%H:%M:%S%z] %A %B %e, day %j, week %G-W%V-%u (%Z) %%",
 		"%F%T", "%S%M%H%d%m%Y", "T%Y[%d]%H/%S", "%Y-%m-%d-%z%T",
+		"[%d/%b/%Y:%H:%M:%S %z]", "%a, %d %b %Y %T GMT", "%a%b%TGMT", "%b,%d%S", "GMT%F%a",
+		"%a, %d %b %Y %T GM", "%a, %d %b %Y %T GMTΩ", "%a%F%T%z%", "%T,%-b",
 		"%F %T.%m", "%F %T,_2", "%Y-%m-%dOn", "%F %T Jan", "%F %T 2006", "%F %T Ω",
 		"%aÃ %F %T", "%afoo%F %T", "%bfoo%F %T", "%FT%TX", "%F T %T %%", "%F %T%z%f",
 		"%Y-%m-%d %", "%F %T%z%", "%-F %#R %Y-%m-%d %#T", "%F %T%z%-", "%F %T%z%_d",
@@ -44,12 +46,28 @@ func TestDateClockCompatibility(t *testing.T) {
 	for _, pattern := range patterns {
 		checkDateClock(t, pattern, dates)
 	}
-	for _, a := range []string{"%Y", "%m", "%d", "%H", "%M", "%S", "%F", "%R", "%T"} {
-		for _, b := range []string{"%Y", "%m", "%d", "%H", "%M", "%S", "%F", "%R", "%T"} {
-			for _, sep := range []string{"", "/", "-", "T", ":", "[]", ".", ",", "_", "07", "Z"} {
+	fields := []string{"%Y", "%m", "%d", "%H", "%M", "%S", "%F", "%R", "%T", "%a", "%b"}
+	for _, a := range fields {
+		for _, b := range fields {
+			for _, sep := range []string{"", "/", "-", "T", ":", "[]", ".", ",", "_", "07", "Z", "GMT"} {
 				checkDateClock(t, a+sep+b, dates[:12])
 			}
 		}
+	}
+}
+
+func TestMixedDateClockEligibility(t *testing.T) {
+	for _, tc := range []struct {
+		pattern, prefix string
+	}{
+		{"[%d/%b/%Y:%H:%M:%S %z]", "[%d/%b/%Y:%H:%M:%S "},
+		{"%a, %d %b %Y %T GMT", "%a, %d %b %Y %T GMT"},
+		{"%a, %b %Y GMT", ""},
+		{"%a, %d %b %Y %T GM", ""},
+		{"%a, %d %b %Y %T GMTΩ", ""},
+		{"%bfoo%F %T", ""},
+	} {
+		require.Equal(t, tc.prefix, compileDateClock(tc.pattern).pattern, tc.pattern)
 	}
 }
 
@@ -124,6 +142,9 @@ func TestDateClockOptions(t *testing.T) {
 	locale := NewLocale(WithMonths(MonthNames{"janvier"}), WithMeridiem("matin", "soir"))
 	checkDateClock(t, "%F %T %B %p", dates, WithLocale(locale))
 	checkDateClock(t, "%F %T %B %p", dates, WithLocale(locale), WithSpecification('B', custom))
+	short := NewLocale(WithShortMonths(MonthNames{"janv."}), WithShortWeekdays(WeekdayNames{"dim."}))
+	checkDateClock(t, "%a, %d %b %Y %T GMT", dates, WithLocale(short))
+	checkDateClock(t, "[%d/%b/%Y:%H:%M:%S %z]", dates, WithSpecification('b', custom))
 	checkDateClock(t, "%F %T %s %-s", dates, WithUnixSeconds('s'))
 	checkDateClock(t, "%F %T %s", dates)
 }
@@ -192,6 +213,8 @@ func BenchmarkCompiledDateClock(b *testing.B) {
 		{name: "Date", pattern: "%Y-%m-%d"},
 		{name: "DateTime", pattern: "%Y-%m-%d %H:%M:%S"},
 		{name: "Composite", pattern: "%F %T"},
+		{name: "AccessLog", pattern: "[%d/%b/%Y:%H:%M:%S %z]"},
+		{name: "HTTPDate", pattern: "%a, %d %b %Y %T GMT"},
 		{name: "Names", pattern: "%A %B %d %Y"},
 		{name: "Ordinal", pattern: "%Y-%j"},
 		{name: "SpacePadded", pattern: "%e %k %l"},
