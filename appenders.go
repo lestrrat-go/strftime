@@ -120,17 +120,9 @@ func (v stdlibFormat) Append(b []byte, t time.Time) []byte {
 	return t.AppendFormat(b, v.s)
 }
 
-func (v stdlibFormat) str() string {
-	return v.s
-}
+func (v stdlibFormat) str() string { return v.s }
 
-func (v stdlibFormat) canCombine() bool {
-	return true
-}
-
-func (v stdlibFormat) combine(w combiner) Appender {
-	return StdlibFormat(v.s + w.str())
-}
+func (v stdlibFormat) canCombine() bool { return true }
 
 func (v stdlibFormat) dump(out io.Writer) {
 	fmt.Fprintf(out, "stdlib: %s", v.s)
@@ -152,20 +144,9 @@ func (v verbatimw) Append(b []byte, _ time.Time) []byte {
 	return append(b, v.s...)
 }
 
-func (v verbatimw) canCombine() bool {
-	return canCombine(v.s)
-}
+func (v verbatimw) str() string { return v.s }
 
-func (v verbatimw) combine(w combiner) Appender {
-	if _, ok := w.(*stdlibFormat); ok {
-		return StdlibFormat(v.s + w.str())
-	}
-	return Verbatim(v.s + w.str())
-}
-
-func (v verbatimw) str() string {
-	return v.s
-}
+func (v verbatimw) canCombine() bool { return canCombine(v.s) }
 
 func (v verbatimw) dump(out io.Writer) {
 	fmt.Fprintf(out, "verbatim: %s", v.s)
@@ -250,49 +231,92 @@ func canCombine(s string) bool {
 }
 
 type combiner interface {
-	canCombine() bool
-	combine(combiner) Appender
 	str() string
+	canCombine() bool
 }
 
-// this is container for the compiler to keep track of appenders,
-// and combine them as we parse and compile the pattern
-type combiningAppend struct {
-	list           appenderList
-	prev           Appender
-	prevCanCombine bool
+type appenderListBuilder struct {
+	list     appenderList
+	layout   []byte
+	prevLast byte
+	canJoin  bool
+	stdlib   bool
+	joined   bool
+}
+
+func (b *appenderListBuilder) handleVerbatim(s string) {
+	b.add(Verbatim(s), s, canCombine(s))
+}
+
+func (b *appenderListBuilder) handleSpec(a Appender) {
+	if v, ok := a.(combiner); ok && v.canCombine() {
+		b.add(a, v.str(), true)
+		return
+	}
+	b.add(a, "", false)
 }
 
 // Joining alphabetic fragments can extend a time layout token or stop an
 // abbreviated name from being recognized (for example, Mon + day or Mon + x).
-func canCombineAtBoundary(left, right string) bool {
-	if len(left) == 0 || len(right) == 0 {
+func canCombineAtBoundary(last byte, right string) bool {
+	if len(right) == 0 {
 		return true
 	}
 	isLetter := func(c byte) bool {
 		return 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z'
 	}
-	return !isLetter(left[len(left)-1]) || !isLetter(right[0])
+	return !isLetter(last) || !isLetter(right[0])
 }
 
-func (ca *combiningAppend) Append(w Appender) {
-	if ca.prevCanCombine {
-		prev, prevOK := ca.prev.(combiner)
-		if wc, ok := w.(combiner); ok && prevOK && wc.canCombine() && canCombineAtBoundary(prev.str(), wc.str()) {
-			ca.prev = prev.combine(wc)
-			ca.list[len(ca.list)-1] = ca.prev
-			return
+func (b *appenderListBuilder) add(a Appender, text string, canJoin bool) {
+	if b.canJoin && canJoin && canCombineAtBoundary(b.prevLast, text) {
+		// Keep the original appender until the first join, then build the
+		// combined layout once for the entire run.
+		if !b.joined {
+			prev, _ := b.list[len(b.list)-1].(combiner)
+			b.layout = append(b.layout, prev.str()...)
+			b.joined = true
+			switch prev.(type) {
+			case *stdlibFormat, stdlibFormat:
+				b.stdlib = true
+			}
 		}
+		b.layout = append(b.layout, text...)
+		if len(text) > 0 {
+			b.prevLast = text[len(text)-1]
+		}
+		if _, ok := a.(*stdlibFormat); ok {
+			b.stdlib = true
+		}
+		return
 	}
 
-	ca.list = append(ca.list, w)
-	ca.prev = w
-	ca.prevCanCombine = false
-	if comb, ok := w.(combiner); ok {
-		if comb.canCombine() {
-			ca.prevCanCombine = true
-		}
+	b.flush()
+	b.list = append(b.list, a)
+	b.prevLast = 0
+	if len(text) > 0 {
+		b.prevLast = text[len(text)-1]
 	}
+	b.canJoin = canJoin
+}
+
+func (b *appenderListBuilder) flush() {
+	if !b.joined {
+		return
+	}
+	if b.stdlib {
+		b.list[len(b.list)-1] = StdlibFormat(string(b.layout))
+	} else {
+		b.list[len(b.list)-1] = Verbatim(string(b.layout))
+	}
+	b.layout = b.layout[:0]
+	b.joined = false
+	b.stdlib = false
+}
+
+func (b *appenderListBuilder) finish() appenderList {
+	b.flush()
+	return b.list
 }
 
 func appendCentury(b []byte, t time.Time) []byte {
