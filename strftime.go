@@ -147,10 +147,18 @@ func releasdeFmtAppendExecutor(v *appenderExecutor) {
 // formatted on the fly without being cached.
 const formatCacheLimit = 1024
 
+const formatStringBufferSize = 64
+
 var (
 	formatCache    sync.Map // pattern string -> *Strftime
 	formatCacheLen atomic.Int64
 )
+
+// Only cached default formatters use this pool. A caller-supplied Appender
+// can retain the buffer it receives.
+var cachedFormatScratch = sync.Pool{
+	New: func() any { return new([formatStringBufferSize]byte) },
+}
 
 // cachedStrftime returns a compiled Strftime for the default specification
 // set, reusing a previously compiled one when possible. The boolean result is
@@ -194,7 +202,13 @@ func Format(p string, t time.Time, options ...Option) (string, error) {
 			return "", fmt.Errorf("failed to compile format: %w", err)
 		}
 		if ok {
-			return f.FormatString(t), nil
+			if len(p)+10 >= formatStringBufferSize {
+				return f.FormatString(t), nil
+			}
+			buf, _ := cachedFormatScratch.Get().(*[formatStringBufferSize]byte)
+			result := string(f.format(buf[:0], t))
+			cachedFormatScratch.Put(buf)
+			return result, nil
 		}
 		// cache is full: fall through and format on the fly
 	}
@@ -301,11 +315,10 @@ func (f *Strftime) format(b []byte, t time.Time) []byte {
 // FormatString takes the time `t` and formats it, returning the
 // string containing the formated data.
 func (f *Strftime) FormatString(t time.Time) string {
-	const bufSize = 64
 	var b []byte
 	bufLen := len(f.pattern) + 10
-	if bufLen < bufSize {
-		var buf [bufSize]byte
+	if bufLen < formatStringBufferSize {
+		var buf [formatStringBufferSize]byte
 		b = buf[:0]
 	} else {
 		b = make([]byte, 0, bufLen)
