@@ -70,6 +70,48 @@ func BenchmarkNewMixedPattern(b *testing.B) {
 	}
 }
 
+func TestCompiledLiteralAndNilAppender(t *testing.T) {
+	const pattern = "%Q / %a / %Y"
+	defaults := strftime.NewSpecificationSet()
+	ds := observedCompileSet{
+		SpecificationSet: defaults,
+		lookup: func(spec byte) (strftime.Appender, error) {
+			if spec == 'Q' {
+				return nil, nil //nolint:nilnil // Exercise the existing behavior of a custom nil appender.
+			}
+			return defaults.Lookup(spec)
+		},
+	}
+	f, err := strftime.New(pattern, strftime.WithSpecificationSet(ds))
+	require.NoError(t, err)
+	var dump bytes.Buffer
+	f.Dump(&dump)
+	require.Equal(t, "<nil>,\nstdlib:  / Mon / 2006", dump.String())
+	require.Panics(t, func() { f.FormatString(ref) })
+}
+
+func BenchmarkCompileVerbatimAppenders(b *testing.B) {
+	custom := strftime.WithMilliseconds('L')
+	for _, tc := range []struct {
+		name, pattern string
+		option        []strftime.Option
+	}{
+		{"Calendar", "%A, %B %-d, %Y at %I:%M %p", nil},
+		{"NumericFallback", "%Y_%m_%d %T", nil},
+		{"Fraction", "%F %T.%L %z", []strftime.Option{custom}},
+		{"Literal", "application started", nil},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				if _, err := strftime.New(tc.pattern, tc.option...); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
 func TestExclusion(t *testing.T) {
 	s, err := strftime.New("%p PM")
 	if !assert.NoError(t, err, `strftime.New should succeed`) {
