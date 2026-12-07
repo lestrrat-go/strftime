@@ -99,8 +99,18 @@ func getSpecificationSetFor(options ...Option) (SpecificationSet, error) {
 
 	if locale != nil || len(extraSpecifications) > 0 {
 		if raw, ok := ds.(*specificationSet); ok && !raw.mutable {
-			if locale != nil && len(extraSpecifications) == 0 {
-				return &localeSpecifications{SpecificationSet: ds, locale: locale}, nil
+			if locale != nil {
+				switch len(extraSpecifications) {
+				case 0:
+					return &localeSpecifications{SpecificationSet: ds, locale: locale}, nil
+				case 1:
+					override := extraSpecifications[0]
+					return &localeSpecificationOverride{
+						localeSpecifications: localeSpecifications{SpecificationSet: ds, locale: locale},
+						specifier:            override.name,
+						appender:             override.appender,
+					}, nil
+				}
 			}
 			ds = make(specificationOverrides)
 		}
