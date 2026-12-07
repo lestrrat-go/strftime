@@ -101,6 +101,22 @@ func TestLocaleExplicitSpecificationOverrides(t *testing.T) {
 	require.Equal(t, "OVERRIDE", got)
 }
 
+func TestNilSpecificationMasksDefaultAndLocale(t *testing.T) {
+	const pattern = "%B"
+	const wantErr = "failed to compile format: pattern compilation failed: lookup failed: '%B' was not found in specification set"
+	unset := strftime.WithSpecification('B', nil)
+
+	_, err := strftime.New(pattern, unset)
+	require.EqualError(t, err, wantErr)
+
+	_, err = strftime.Format(pattern, locref, strftime.WithLocale(french), unset)
+	require.EqualError(t, err, wantErr)
+
+	got, err := strftime.Format(pattern, locref)
+	require.NoError(t, err)
+	require.Equal(t, "January", got)
+}
+
 // Inflecting languages: the correct in-date vs stand-alone form is selected
 // by compiling one Strftime per context, each with the matching Locale.
 func TestLocaleInflectionViaObjectSwap(t *testing.T) {

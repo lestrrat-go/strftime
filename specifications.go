@@ -31,6 +31,29 @@ type specificationSet struct {
 	store [256]Appender
 }
 
+// specificationOverrides belongs to one compilation, so it needs no locking.
+// A nil entry hides the corresponding default.
+type specificationOverrides map[byte]Appender
+
+func (ds specificationOverrides) Lookup(b byte) (Appender, error) {
+	if v, ok := ds[b]; ok {
+		if v == nil {
+			return nil, missingSpecification(b)
+		}
+		return v, nil
+	}
+	return defaultSpecificationSet.Lookup(b)
+}
+
+func (ds specificationOverrides) Set(b byte, a Appender) error {
+	ds[b] = a
+	return nil
+}
+
+func (ds specificationOverrides) Delete(b byte) error {
+	return ds.Set(b, nil)
+}
+
 // The default specification set does not need any locking as it is never
 // accessed from the outside, and is never mutated.
 var defaultSpecificationSet SpecificationSet
@@ -140,9 +163,13 @@ func (ds *specificationSet) Lookup(b byte) (Appender, error) {
 	}
 	v := ds.store[b]
 	if v == nil {
-		return nil, fmt.Errorf(`lookup failed: '%%%c' was not found in specification set`, b)
+		return nil, missingSpecification(b)
 	}
 	return v, nil
+}
+
+func missingSpecification(b byte) error {
+	return fmt.Errorf(`lookup failed: '%%%c' was not found in specification set`, b)
 }
 
 func (ds *specificationSet) Delete(b byte) error {
