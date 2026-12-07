@@ -158,6 +158,7 @@ func overlay7(dst *[7]string, src WeekdayNames) {
 // the specification set. It is invoked before any explicit WithSpecification
 // overrides, so a caller can still replace an individual specifier.
 func applyLocale(ds SpecificationSet, loc Locale) error {
+	shortMonth := Appender(monthNameAppender{loc: loc, short: true})
 	pairs := []struct {
 		b byte
 		a Appender
@@ -165,8 +166,8 @@ func applyLocale(ds SpecificationSet, loc Locale) error {
 		{'A', weekdayNameAppender{loc: loc}},
 		{'a', weekdayNameAppender{loc: loc, short: true}},
 		{'B', monthNameAppender{loc: loc}},
-		{'b', monthNameAppender{loc: loc, short: true}},
-		{'h', monthNameAppender{loc: loc, short: true}},
+		{'b', shortMonth},
+		{'h', shortMonth},
 		{'p', meridiemAppender{loc: loc}},
 	}
 	for _, p := range pairs {
