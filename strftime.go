@@ -110,6 +110,16 @@ func getSpecificationSetFor(options ...Option) (SpecificationSet, error) {
 						specifier:            override.name,
 						appender:             override.appender,
 					}, nil
+				case 2, 3, 4:
+					// A short scan avoids constructing a map for a few explicit entries.
+					overrides := make([]optSpecificationPair, len(extraSpecifications))
+					for i, override := range extraSpecifications {
+						overrides[i] = *override
+					}
+					return &localeSpecificationOverrides{
+						localeSpecifications: localeSpecifications{SpecificationSet: ds, locale: locale},
+						overrides:            overrides,
+					}, nil
 				}
 			}
 			ds = make(specificationOverrides)
