@@ -149,9 +149,9 @@ var (
 	formatCacheLen atomic.Int64
 )
 
-// Only cached default formatters use this pool. A caller-supplied Appender
+// Only default formatters use this pool. A caller-supplied Appender
 // can retain the buffer it receives.
-var cachedFormatScratch = sync.Pool{
+var defaultFormatScratch = sync.Pool{
 	New: func() any { return new([formatStringBufferSize]byte) },
 }
 
@@ -197,13 +197,7 @@ func Format(p string, t time.Time, options ...Option) (string, error) {
 			return "", fmt.Errorf("failed to compile format: %w", err)
 		}
 		if ok {
-			if len(p)+10 >= formatStringBufferSize {
-				return f.FormatString(t), nil
-			}
-			buf, _ := cachedFormatScratch.Get().(*[formatStringBufferSize]byte)
-			result := string(f.format(buf[:0], t))
-			cachedFormatScratch.Put(buf)
-			return result, nil
+			return f.FormatString(t), nil
 		}
 		// cache is full: fall through and format on the fly
 	}
@@ -225,8 +219,9 @@ func Format(p string, t time.Time, options ...Option) (string, error) {
 
 // Strftime is the object that represents a compiled strftime pattern
 type Strftime struct {
-	pattern  string
-	compiled appenderList
+	pattern     string
+	compiled    appenderList
+	defaultSpec bool
 }
 
 // New creates a new Strftime object. If the compilation fails, then
@@ -249,7 +244,7 @@ func New(p string, options ...Option) (*Strftime, error) {
 			}
 			remainder = p[len(run.pattern):]
 			if remainder == "" {
-				return &Strftime{pattern: p, compiled: list}, nil
+				return &Strftime{pattern: p, compiled: list, defaultSpec: true}, nil
 			}
 		}
 	}
@@ -262,8 +257,9 @@ func New(p string, options ...Option) (*Strftime, error) {
 	}
 
 	return &Strftime{
-		pattern:  p,
-		compiled: h.finish(),
+		pattern:     p,
+		compiled:    h.finish(),
+		defaultSpec: len(options) == 0,
 	}, nil
 }
 
@@ -275,11 +271,16 @@ func (f *Strftime) Pattern() string {
 // Format takes the destination `dst` and time `t`. It formats the date/time
 // using the pre-compiled pattern, and outputs the results to `dst`
 func (f *Strftime) Format(dst io.Writer, t time.Time) error {
-	const bufSize = 64
 	var b []byte
 	bufLen := len(f.pattern) + 10
-	if bufLen < bufSize {
-		var buf [bufSize]byte
+	if bufLen < formatStringBufferSize {
+		if f.defaultSpec {
+			buf, _ := defaultFormatScratch.Get().(*[formatStringBufferSize]byte)
+			_, err := dst.Write(f.format(buf[:0], t))
+			defaultFormatScratch.Put(buf)
+			return err
+		}
+		var buf [formatStringBufferSize]byte
 		b = buf[:0]
 	} else {
 		b = make([]byte, 0, bufLen)
@@ -317,6 +318,12 @@ func (f *Strftime) FormatString(t time.Time) string {
 	var b []byte
 	bufLen := len(f.pattern) + 10
 	if bufLen < formatStringBufferSize {
+		if f.defaultSpec {
+			buf, _ := defaultFormatScratch.Get().(*[formatStringBufferSize]byte)
+			result := string(f.format(buf[:0], t))
+			defaultFormatScratch.Put(buf)
+			return result
+		}
 		var buf [formatStringBufferSize]byte
 		b = buf[:0]
 	} else {
