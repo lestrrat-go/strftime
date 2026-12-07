@@ -99,6 +99,9 @@ func getSpecificationSetFor(options ...Option) (SpecificationSet, error) {
 
 	if locale != nil || len(extraSpecifications) > 0 {
 		if raw, ok := ds.(*specificationSet); ok && !raw.mutable {
+			if locale != nil && len(extraSpecifications) == 0 {
+				return &localeSpecifications{SpecificationSet: ds, locale: locale}, nil
+			}
 			ds = make(specificationOverrides)
 		}
 		// Apply the locale first so an explicit WithSpecification can still
