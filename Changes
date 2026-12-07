@@ -1,6 +1,24 @@
 Changes
 =======
 
+v1.2.2
+[Performance]
+  * Speed up compiled date and time formats, including access-log and HTTP
+    date layouts. Reuse scratch space for compiled and cached formatting.
+    (#120, #125, #127, #131, #132, #137)
+  * Reduce work when compiling format strings. Batch adjacent appender joins,
+    avoid some short-list and literal allocations, and reuse the single-space
+    appender. (#122, #126, #128, #130, #133, #139)
+  * Write numeric output directly and avoid heap scratch for common unpadded
+    layouts. (#123, #124, #129)
+  * Look up locale and custom specifier overrides with less setup. Build
+    locale appenders on demand and avoid maps for short override lists.
+    (#121, #134, #135, #136, #138)
+
+[Miscellaneous]
+  * Update the benchmark dependencies and GitHub Actions Go setup.
+    (#116, #117, #119)
+
 v1.2.1 - 28 Oct 2026
 [Bug fixes]
   * Preserve non-numeric fields (e.g. `%-a`) when a no-padding flag is
