@@ -237,13 +237,29 @@ func New(p string, options ...Option) (*Strftime, error) {
 	var list appenderList
 	if len(options) == 0 {
 		if run := compileDateClock(p); run.pattern != "" {
-			if run.names {
+			remainder = p[len(run.pattern):]
+			if remainder == "" && !run.names {
+				return &Strftime{pattern: p, compiled: appenderList{run.dateClock}, defaultSpec: true}, nil
+			}
+			var offset Appender
+			switch remainder {
+			case "%z":
+				offset = timezoneOffset
+			case "%z]":
+				offset = bracketedOffset
+			}
+			switch {
+			case run.names:
 				list = run.mixedAppenders()
-			} else {
+				if offset != nil {
+					list = append(list, offset)
+				}
+			case offset != nil:
+				return &Strftime{pattern: p, compiled: appenderList{run.dateClock, offset}, defaultSpec: true}, nil
+			default:
 				list = append(list, run.dateClock)
 			}
-			remainder = p[len(run.pattern):]
-			if remainder == "" {
+			if remainder == "" || offset != nil {
 				return &Strftime{pattern: p, compiled: list, defaultSpec: true}, nil
 			}
 		}

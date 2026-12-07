@@ -52,6 +52,7 @@ var (
 	yearNoCentury          = StdlibFormat("06")       // year w/o century
 	timezone               = StdlibFormat("MST")      // time zone name
 	timezoneOffset         = StdlibFormat("-0700")    // time zone ofset from UTC
+	bracketedOffset        = StdlibFormat("-0700]")
 	percent                = Verbatim("%")
 )
 
