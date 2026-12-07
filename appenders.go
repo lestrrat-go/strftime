@@ -253,7 +253,13 @@ type appenderListBuilder struct {
 }
 
 func (b *appenderListBuilder) handleVerbatim(s string) {
-	b.add(Verbatim(s), s, canCombine(s))
+	canJoin := canCombine(s)
+	if b.canJoin && canJoin && canCombineAtBoundary(b.prevLast, s) {
+		// A joined literal contributes only its text.
+		b.add(nil, s, true)
+		return
+	}
+	b.add(Verbatim(s), s, canJoin)
 }
 
 func (b *appenderListBuilder) handleSpec(a Appender) {
