@@ -25,7 +25,9 @@ The goals for this library are
 
 ## Format(string, time.Time) (string, error)
 
-Takes the pattern and the time, and formats it. This function is a utility function that recompiles the pattern every time the function is called. If you know beforehand that you will be formatting the same pattern multiple times, consider using `New` to create a `Strftime` object and reuse it.
+Formats the time using the given pattern. Calls without options reuse compiled patterns from a bounded cache.
+Calls with options and cache misses after the cache fills compile the pattern on each call. Use `New` to create a
+`Strftime` object when you want to compile a pattern once and reuse it directly.
 
 ## New(string) (\*Strftime, error)
 

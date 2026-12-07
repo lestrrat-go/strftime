@@ -244,10 +244,22 @@ func New(p string, options ...Option) (*Strftime, error) {
 		return nil, fmt.Errorf("failed to get specification set: %w", err)
 	}
 
-	var h appenderListBuilder
-	h.list = &combiningAppend{}
+	remainder := p
+	var list appenderList
+	if len(options) == 0 {
+		if run := compileDateClock(p); run.pattern != "" {
+			list = append(list, run)
+			remainder = p[len(run.pattern):]
+			if remainder == "" {
+				return &Strftime{pattern: p, compiled: list}, nil
+			}
+		}
+	}
 
-	if err := compile(&h, p, ds); err != nil {
+	var h appenderListBuilder
+	h.list = &combiningAppend{list: list}
+
+	if err := compile(&h, remainder, ds); err != nil {
 		return nil, fmt.Errorf("failed to compile format: %w", err)
 	}
 
