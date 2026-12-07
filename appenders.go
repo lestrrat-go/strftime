@@ -161,8 +161,15 @@ type unpadded struct {
 }
 
 func (v unpadded) Append(b []byte, t time.Time) []byte {
-	var buf [64]byte
-	s := v.inner.Append(buf[:0], t)
+	var s []byte
+	if layout, ok := v.inner.(*stdlibFormat); ok {
+		// A direct call keeps this scratch buffer on the stack.
+		var buf [64]byte
+		s = layout.Append(buf[:0], t)
+	} else {
+		var buf [64]byte
+		s = v.inner.Append(buf[:0], t)
+	}
 
 	// drop leading spaces (space-padded fields such as %e, %k, %l)
 	i := 0

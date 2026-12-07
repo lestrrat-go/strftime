@@ -124,6 +124,63 @@ func TestUnpaddedInContext(t *testing.T) {
 	require.Equal(t, "2006-1-2 3:4:5", got)
 }
 
+func TestUnpaddedCustomLayout(t *testing.T) {
+	for _, tc := range []struct {
+		layout string
+		want   string
+	}{
+		{"_2", "2"},
+		{"  -000", "-0"},
+		{"+000", "+0"},
+		{" ", " "},
+		{"", ""},
+		{"  000 suffix", "  000 suffix"},
+	} {
+		t.Run(tc.layout, func(t *testing.T) {
+			options := []strftime.Option{strftime.WithSpecification('Q', strftime.StdlibFormat(tc.layout))}
+			assertUnpaddedAppenders(t, tc.want, options...)
+		})
+	}
+}
+
+func TestUnpaddedCustomAppenderBuffer(t *testing.T) {
+	var scratch []byte
+	custom := strftime.AppendFunc(func(dst []byte, _ time.Time) []byte {
+		require.Empty(t, dst)
+		require.Equal(t, 64, cap(dst))
+		scratch = append(dst, " -0007"...)
+		return scratch
+	})
+	assertUnpaddedAppenders(t, "-7", strftime.WithSpecification('Q', custom))
+	require.Equal(t, " -0007", string(scratch))
+}
+
+func assertUnpaddedAppenders(t *testing.T, field string, options ...strftime.Option) {
+	t.Helper()
+	const pattern = "x%-Q/%#Q"
+	want := "x" + field + "/" + field
+	f, err := strftime.New(pattern, options...)
+	require.NoError(t, err)
+	dst := make([]byte, 0, 64)
+	require.Equal(t, "start:"+want, string(f.FormatBuffer(append(dst, "start:"...), unpadref)))
+	got, err := strftime.Format(pattern, unpadref, options...)
+	require.NoError(t, err)
+	require.Equal(t, want, got)
+}
+
+func BenchmarkUnpaddedLayout(b *testing.B) {
+	f, err := strftime.New("%-m/%-d/%Y %-I:%M %p")
+	if err != nil {
+		b.Fatal(err)
+	}
+	buf := make([]byte, 0, 64)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		buf = f.FormatBuffer(buf[:0], unpadref)
+	}
+}
+
 func TestUnpaddedStrayFlag(t *testing.T) {
 	for _, p := range []string{"%-", "%#", "foo %-"} {
 		_, err := strftime.Format(p, unpadref)
