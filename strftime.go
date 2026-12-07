@@ -242,7 +242,11 @@ func New(p string, options ...Option) (*Strftime, error) {
 	var list appenderList
 	if len(options) == 0 {
 		if run := compileDateClock(p); run.pattern != "" {
-			list = append(list, run)
+			if run.names {
+				list = run.mixedAppenders()
+			} else {
+				list = append(list, run.dateClock)
+			}
 			remainder = p[len(run.pattern):]
 			if remainder == "" {
 				return &Strftime{pattern: p, compiled: list}, nil
