@@ -178,6 +178,49 @@ func applyLocale(ds SpecificationSet, loc Locale) error {
 	return nil
 }
 
+// localeSpecifications builds only the localized appenders used by this compilation.
+type localeSpecifications struct {
+	SpecificationSet
+
+	locale Locale
+
+	fullWeekday, shortWeekday Appender
+	fullMonth, shortMonth     Appender
+	meridiem                  Appender
+}
+
+func (ds *localeSpecifications) Lookup(b byte) (Appender, error) {
+	switch b {
+	case 'A':
+		if ds.fullWeekday == nil {
+			ds.fullWeekday = weekdayNameAppender{loc: ds.locale}
+		}
+		return ds.fullWeekday, nil
+	case 'a':
+		if ds.shortWeekday == nil {
+			ds.shortWeekday = weekdayNameAppender{loc: ds.locale, short: true}
+		}
+		return ds.shortWeekday, nil
+	case 'B':
+		if ds.fullMonth == nil {
+			ds.fullMonth = monthNameAppender{loc: ds.locale}
+		}
+		return ds.fullMonth, nil
+	case 'b', 'h':
+		if ds.shortMonth == nil {
+			ds.shortMonth = monthNameAppender{loc: ds.locale, short: true}
+		}
+		return ds.shortMonth, nil
+	case 'p':
+		if ds.meridiem == nil {
+			ds.meridiem = meridiemAppender{loc: ds.locale}
+		}
+		return ds.meridiem, nil
+	default:
+		return ds.SpecificationSet.Lookup(b)
+	}
+}
+
 type monthNameAppender struct {
 	loc   Locale
 	short bool
