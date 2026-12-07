@@ -10,11 +10,6 @@ import (
 	"time"
 )
 
-type compileHandler interface {
-	handleVerbatim(string)
-	handleSpec(Appender)
-}
-
 // compile, and execute the appenders on the fly
 type appenderExecutor struct {
 	t   time.Time
@@ -32,11 +27,11 @@ func (ae *appenderExecutor) handleSpec(a Appender) {
 	ae.dst = a.Append(ae.dst, ae.t)
 }
 
-func compile(handler compileHandler, p string, ds SpecificationSet) error {
+func compile(p string, ds SpecificationSet, handleVerbatim func(string), handleSpec func(Appender)) error {
 	for l := len(p); l > 0; l = len(p) {
 		i := strings.IndexByte(p, '%')
 		if i < 0 {
-			handler.handleVerbatim(p)
+			handleVerbatim(p)
 			// this is silly, but I don't trust break keywords when there's a
 			// possibility of this piece of code being rearranged
 			p = p[l:]
@@ -50,7 +45,7 @@ func compile(handler compileHandler, p string, ds SpecificationSet) error {
 		// we already know that i < l - 1
 		// everything up to the i is verbatim
 		if i > 0 {
-			handler.handleVerbatim(p[:i])
+			handleVerbatim(p[:i])
 			p = p[i:]
 		}
 
@@ -75,7 +70,7 @@ func compile(handler compileHandler, p string, ds SpecificationSet) error {
 			specification = unpadded{inner: specification}
 		}
 
-		handler.handleSpec(specification)
+		handleSpec(specification)
 		p = p[specIdx+1:]
 	}
 	return nil
@@ -221,7 +216,7 @@ func Format(p string, t time.Time, options ...Option) (string, error) {
 	defer releasdeFmtAppendExecutor(h)
 
 	h.t = t
-	if err := compile(h, p, ds); err != nil {
+	if err := compile(p, ds, h.handleVerbatim, h.handleSpec); err != nil {
 		return "", fmt.Errorf("failed to compile format: %w", err)
 	}
 
@@ -258,7 +253,7 @@ func New(p string, options ...Option) (*Strftime, error) {
 	var h appenderListBuilder
 	h.list = list
 
-	if err := compile(&h, remainder, ds); err != nil {
+	if err := compile(remainder, ds, h.handleVerbatim, h.handleSpec); err != nil {
 		return nil, fmt.Errorf("failed to compile format: %w", err)
 	}
 

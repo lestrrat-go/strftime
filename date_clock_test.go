@@ -17,7 +17,7 @@ func newV121(pattern string, options ...Option) (*Strftime, error) {
 		return nil, fmt.Errorf("failed to get specification set: %w", err)
 	}
 	var h appenderListBuilder
-	if err := compile(&h, pattern, ds); err != nil {
+	if err := compile(pattern, ds, h.handleVerbatim, h.handleSpec); err != nil {
 		return nil, fmt.Errorf("failed to compile format: %w", err)
 	}
 	return &Strftime{pattern: pattern, compiled: h.finish()}, nil
