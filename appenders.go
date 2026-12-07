@@ -331,7 +331,7 @@ func appendCentury(b []byte, t time.Time) []byte {
 	if n < 10 {
 		b = append(b, '0')
 	}
-	return append(b, strconv.Itoa(n)...)
+	return strconv.AppendInt(b, int64(n), 10)
 }
 
 type weekday int
@@ -378,7 +378,7 @@ func appendWeekYear(b []byte, t time.Time) []byte {
 			b = append(b, '0')
 		}
 	}
-	return append(b, strconv.Itoa(year)...)
+	return strconv.AppendInt(b, int64(year), 10)
 }
 
 func appendWeekYearNoCentury(b []byte, t time.Time) []byte {
@@ -409,7 +409,7 @@ func appendDayOfYear(b []byte, t time.Time) []byte {
 	} else if n < 100 {
 		b = append(b, '0')
 	}
-	return append(b, strconv.Itoa(n)...)
+	return strconv.AppendUint(b, uint64(n), 10)
 }
 
 type hourPadded struct {

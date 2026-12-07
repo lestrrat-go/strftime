@@ -22,7 +22,7 @@ func init() {
 		if millisecond < 10 {
 			b = append(b, '0')
 		}
-		return append(b, strconv.Itoa(millisecond)...)
+		return strconv.AppendUint(b, uint64(millisecond), 10)
 	})
 	microseconds = AppendFunc(func(b []byte, t time.Time) []byte {
 		microsecond := t.Nanosecond() / int(time.Microsecond)
@@ -41,10 +41,10 @@ func init() {
 		if microsecond < 10 {
 			b = append(b, '0')
 		}
-		return append(b, strconv.Itoa(microsecond)...)
+		return strconv.AppendUint(b, uint64(microsecond), 10)
 	})
 	unixseconds = AppendFunc(func(b []byte, t time.Time) []byte {
-		return append(b, strconv.FormatInt(t.Unix(), 10)...)
+		return strconv.AppendInt(b, t.Unix(), 10)
 	})
 }
 
