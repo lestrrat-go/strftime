@@ -54,6 +54,7 @@ var (
 	timezoneOffset         = StdlibFormat("-0700")    // time zone ofset from UTC
 	bracketedOffset        = StdlibFormat("-0700]")
 	percent                = Verbatim("%")
+	verbatimSpace          = Verbatim(" ")
 )
 
 // Appender is the interface that must be fulfilled by components that
@@ -262,7 +263,11 @@ func (b *appenderListBuilder) handleVerbatim(s string) {
 		b.add(nil, s, true)
 		return
 	}
-	b.add(Verbatim(s), s, canJoin)
+	appender := verbatimSpace
+	if s != " " {
+		appender = Verbatim(s)
+	}
+	b.add(appender, s, canJoin)
 }
 
 func (b *appenderListBuilder) handleSpec(a Appender) {
