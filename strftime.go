@@ -116,10 +116,8 @@ func getSpecificationSetFor(options ...Option) (SpecificationSet, error) {
 	}
 
 	if locale != nil || len(extraSpecifications) > 0 {
-		// If ds is immutable, we're going to need to create a new
-		// one. oh what a waste!
 		if raw, ok := ds.(*specificationSet); ok && !raw.mutable {
-			ds = NewSpecificationSet()
+			ds = make(specificationOverrides)
 		}
 		// Apply the locale first so an explicit WithSpecification can still
 		// override an individual specifier.
