@@ -217,15 +217,16 @@ func (v unpadded) dump(out io.Writer) {
 // These words below, as well as any decimal character
 var combineExclusion = []string{
 	"Mon",
-	"Monday",
 	"Jan",
-	"January",
 	"MST",
 	"PM",
 	"pm",
 }
 
 func canCombine(s string) bool {
+	if len(s) == 1 {
+		return s[0] < '0' || s[0] > '9'
+	}
 	if strings.ContainsAny(s, "0123456789") {
 		return false
 	}
