@@ -238,6 +238,26 @@ func (ds *localeSpecificationOverride) Lookup(b byte) (Appender, error) {
 	return ds.appender, nil
 }
 
+type localeSpecificationOverrides struct {
+	localeSpecifications
+
+	overrides []optSpecificationPair
+}
+
+func (ds *localeSpecificationOverrides) Lookup(b byte) (Appender, error) {
+	for i := len(ds.overrides) - 1; i >= 0; i-- {
+		override := ds.overrides[i]
+		if override.name != b {
+			continue
+		}
+		if override.appender == nil {
+			return nil, missingSpecification(b)
+		}
+		return override.appender, nil
+	}
+	return ds.localeSpecifications.Lookup(b)
+}
+
 type monthNameAppender struct {
 	loc   Locale
 	short bool
