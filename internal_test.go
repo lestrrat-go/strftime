@@ -2,12 +2,27 @@ package strftime
 
 import (
 	"fmt"
+	"io"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestCompiledScratchDoesNotPoolExpandedBuffer(t *testing.T) {
+	f, err := New("%Z")
+	require.NoError(t, err)
+	name := strings.Repeat("zone", formatStringBufferSize)
+	date := time.Unix(0, 0).In(time.FixedZone(name, 0))
+	require.Equal(t, name, f.FormatString(date))
+	require.NoError(t, f.Format(io.Discard, date))
+	buf, ok := defaultFormatScratch.Get().(*[formatStringBufferSize]byte)
+	require.True(t, ok)
+	require.Equal(t, 64, cap(buf))
+	defaultFormatScratch.Put(buf)
+}
 
 func TestCombine(t *testing.T) {
 	{
