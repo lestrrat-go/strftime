@@ -246,6 +246,8 @@ type combiner interface {
 
 type appenderListBuilder struct {
 	list     appenderList
+	initial  [4]Appender
+	count    int
 	layout   []byte
 	prevLast byte
 	canJoin  bool
@@ -288,7 +290,8 @@ func (b *appenderListBuilder) add(a Appender, text string, canJoin bool) {
 		// Keep the original appender until the first join, then build the
 		// combined layout once for the entire run.
 		if !b.joined {
-			prev, _ := b.list[len(b.list)-1].(combiner)
+			list := b.appenders()
+			prev, _ := list[len(list)-1].(combiner)
 			b.layout = append(b.layout, prev.str()...)
 			b.joined = true
 			switch prev.(type) {
@@ -307,7 +310,7 @@ func (b *appenderListBuilder) add(a Appender, text string, canJoin bool) {
 	}
 
 	b.flush()
-	b.list = append(b.list, a)
+	b.push(a)
 	b.prevLast = 0
 	if len(text) > 0 {
 		b.prevLast = text[len(text)-1]
@@ -315,14 +318,35 @@ func (b *appenderListBuilder) add(a Appender, text string, canJoin bool) {
 	b.canJoin = canJoin
 }
 
+func (b *appenderListBuilder) push(a Appender) {
+	if b.list == nil {
+		if b.count < len(b.initial) {
+			b.initial[b.count] = a
+			b.count++
+			return
+		}
+		b.list = make(appenderList, b.count, len(b.initial)*2)
+		copy(b.list, b.initial[:])
+	}
+	b.list = append(b.list, a)
+}
+
+func (b *appenderListBuilder) appenders() appenderList {
+	if b.list == nil {
+		return b.initial[:b.count]
+	}
+	return b.list
+}
+
 func (b *appenderListBuilder) flush() {
 	if !b.joined {
 		return
 	}
+	list := b.appenders()
 	if b.stdlib {
-		b.list[len(b.list)-1] = StdlibFormat(string(b.layout))
+		list[len(list)-1] = StdlibFormat(string(b.layout))
 	} else {
-		b.list[len(b.list)-1] = Verbatim(string(b.layout))
+		list[len(list)-1] = Verbatim(string(b.layout))
 	}
 	b.layout = b.layout[:0]
 	b.joined = false
@@ -331,6 +355,9 @@ func (b *appenderListBuilder) flush() {
 
 func (b *appenderListBuilder) finish() appenderList {
 	b.flush()
+	if b.list == nil {
+		return append(appenderList(nil), b.initial[:b.count]...)
+	}
 	return b.list
 }
 
