@@ -437,9 +437,7 @@ func (v hourPadded) Append(b []byte, t time.Time) []byte {
 }
 
 func unrollTwoDigits(b []byte, v int) []byte {
-	b = append(b, byte((v/10)+48))
-	b = append(b, byte((v%10)+48))
-	return b
+	return append(b, byte(v/10+'0'), byte(v%10+'0'))
 }
 
 type hmsWAMPM struct{}

@@ -1,7 +1,9 @@
 package strftime
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -62,6 +64,43 @@ func BenchmarkCompileLiteralBoundaries(b *testing.B) {
 				if _, err := New(tc.pattern, tc.options...); err != nil {
 					b.Fatal(err)
 				}
+			}
+		})
+	}
+}
+
+func TestAppendTwoDigits(t *testing.T) {
+	for value := 0; value < 100; value++ {
+		dst := make([]byte, 1, 2)
+		dst[0] = 'x'
+		require.Equal(t, fmt.Sprintf("x%02d", value), string(unrollTwoDigits(dst, value)))
+	}
+}
+
+func BenchmarkTwoDigitFormats(b *testing.B) {
+	dates := [2]time.Time{
+		time.Date(2026, time.December, 7, 7, 42, 17, 0, time.UTC),
+		time.Date(2026, time.December, 7, 23, 11, 34, 0, time.FixedZone("JST", 9*3600)),
+	}
+	for _, tc := range []struct {
+		name, pattern string
+	}{
+		{"ISO", "%Y-%m-%dT%H:%M:%S%z"},
+		{"Date", "%Y-%m-%d"},
+		{"DateTime", "%F %T"},
+		{"AccessLog", "[%d/%b/%Y:%H:%M:%S %z]"},
+		{"12HourClock", "%r"},
+		{"SpacePadding", "%k %l"},
+		{"Fallback", "%A %B %d %Y"},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			f, err := New(tc.pattern)
+			require.NoError(b, err)
+			buf := make([]byte, 0, 64)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				buf = f.FormatBuffer(buf[:0], dates[i%len(dates)])
 			}
 		})
 	}
