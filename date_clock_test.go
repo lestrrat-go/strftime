@@ -16,11 +16,11 @@ func newV121(pattern string, options ...Option) (*Strftime, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to get specification set: %w", err)
 	}
-	h := appenderListBuilder{list: &combiningAppend{}}
+	var h appenderListBuilder
 	if err := compile(&h, pattern, ds); err != nil {
 		return nil, fmt.Errorf("failed to compile format: %w", err)
 	}
-	return &Strftime{pattern: pattern, compiled: h.list.list}, nil
+	return &Strftime{pattern: pattern, compiled: h.finish()}, nil
 }
 
 func TestDateClockCompatibility(t *testing.T) {

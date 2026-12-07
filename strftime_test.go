@@ -10,9 +10,65 @@ import (
 	envload "github.com/lestrrat-go/envload"
 	"github.com/lestrrat-go/strftime"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 var ref = time.Unix(1136239445, 123456789).UTC()
+
+func TestCompiledAppenderJoins(t *testing.T) {
+	options := []strftime.Option{
+		strftime.WithSpecification('Q', strftime.Verbatim("")),
+		strftime.WithSpecification('q', strftime.StdlibFormat("")),
+	}
+	for _, tc := range []struct {
+		pattern string
+		dump    string
+		want    string
+	}{
+		{"%a%q %b%Qfoo %Y", "stdlib: Mon Jan,\nstdlib: foo 2006", "Mon Janfoo 2006"},
+		{"%Q-%Q", "verbatim: -", "-"},
+		{"%Q%q%Q", "stdlib: ", ""},
+		{"%a%Q's %Y", "stdlib: Mon's 2006", "Mon's 2006"},
+	} {
+		t.Run(tc.pattern, func(t *testing.T) {
+			f, err := strftime.New(tc.pattern, options...)
+			require.NoError(t, err)
+			var dump bytes.Buffer
+			f.Dump(&dump)
+			require.Equal(t, tc.dump, dump.String())
+			require.Equal(t, tc.want, f.FormatString(ref))
+		})
+	}
+
+	custom := strftime.AppendFunc(func(dst []byte, _ time.Time) []byte {
+		require.Equal(t, "Monfoo", string(dst))
+		return append(dst, '!')
+	})
+	f, err := strftime.New("%a%qfoo%K%Q-%q%Y", append(options, strftime.WithSpecification('K', custom))...)
+	require.NoError(t, err)
+	require.Equal(t, "Monfoo!-2006", f.FormatString(ref))
+}
+
+func BenchmarkNewMixedPattern(b *testing.B) {
+	patterns := []struct {
+		name    string
+		pattern string
+	}{
+		{"AccessLog", "[%d/%b/%Y:%H:%M:%S %z]"},
+		{"HTTPDate", "%a, %d %b %Y %T GMT"},
+		{"Calendar", "%A, %B %-d, %Y at %I:%M %p"},
+	}
+	for _, p := range patterns {
+		b.Run(p.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				if _, err := strftime.New(p.pattern); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
 
 func TestExclusion(t *testing.T) {
 	s, err := strftime.New("%p PM")

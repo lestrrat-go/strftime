@@ -15,19 +15,6 @@ type compileHandler interface {
 	handleSpec(Appender)
 }
 
-// compile, and create an appender list
-type appenderListBuilder struct {
-	list *combiningAppend
-}
-
-func (alb *appenderListBuilder) handleVerbatim(s string) {
-	alb.list.Append(Verbatim(s))
-}
-
-func (alb *appenderListBuilder) handleSpec(a Appender) {
-	alb.list.Append(a)
-}
-
 // compile, and execute the appenders on the fly
 type appenderExecutor struct {
 	t   time.Time
@@ -255,7 +242,7 @@ func New(p string, options ...Option) (*Strftime, error) {
 	}
 
 	var h appenderListBuilder
-	h.list = &combiningAppend{list: list}
+	h.list = list
 
 	if err := compile(&h, remainder, ds); err != nil {
 		return nil, fmt.Errorf("failed to compile format: %w", err)
@@ -263,7 +250,7 @@ func New(p string, options ...Option) (*Strftime, error) {
 
 	return &Strftime{
 		pattern:  p,
-		compiled: h.list.list,
+		compiled: h.finish(),
 	}, nil
 }
 
