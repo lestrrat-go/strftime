@@ -71,6 +71,52 @@ func TestMixedDateClockEligibility(t *testing.T) {
 	}
 }
 
+func TestCompiledOffsetTailAppenders(t *testing.T) {
+	dates := dateClockCorpus()
+	for _, pattern := range []string{
+		"%Y-%m-%dT%H:%M:%S%z", "[%FT%T%z]", "%F %T %z", "[%d/%b/%Y:%H:%M:%S %z]", "%F %z %Z", "%F %z2",
+	} {
+		t.Run(pattern, func(t *testing.T) {
+			run := compileDateClock(pattern)
+			h := appenderListBuilder{list: appenderList{run.dateClock}}
+			if run.names {
+				h.list = run.mixedAppenders()
+			}
+			err := compile(pattern[len(run.pattern):], defaultSpecificationSet, h.handleVerbatim, h.handleSpec)
+			require.NoError(t, err)
+			var want, got bytes.Buffer
+			h.finish().dump(&want)
+			f, err := New(pattern)
+			require.NoError(t, err)
+			f.Dump(&got)
+			require.Equal(t, want.String(), got.String())
+			checkDateClock(t, pattern, dates)
+		})
+	}
+	checkDateClock(t, "%FT%T%z", dates, WithSpecification('z', Verbatim("custom offset")))
+}
+
+func BenchmarkCompileOffsetTail(b *testing.B) {
+	for _, tc := range []struct {
+		name, pattern string
+	}{
+		{"Numeric", "%Y-%m-%dT%H:%M:%S%z"},
+		{"Bracketed", "[%FT%T%z]"},
+		{"AccessLog", "[%d/%b/%Y:%H:%M:%S %z]"},
+		{"LongerTail", "%F %T %z %Z"},
+		{"NoOffset", "%F %T"},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				if _, err := New(tc.pattern); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
 func dateClockCorpus() []time.Time {
 	zones := []*time.Location{
 		time.UTC, time.FixedZone("", 5*3600+45*60), time.FixedZone("west", -7*3600),
