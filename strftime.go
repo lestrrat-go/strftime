@@ -162,8 +162,8 @@ var (
 	formatCacheLen atomic.Int64
 )
 
-// Only default formatters use this pool. A caller-supplied Appender
-// can retain the buffer it receives.
+// Only library appenders use this pool. A caller-supplied Appender can
+// retain the buffer it receives.
 var defaultFormatScratch = sync.Pool{
 	New: func() any { return new([formatStringBufferSize]byte) },
 }
@@ -232,9 +232,9 @@ func Format(p string, t time.Time, options ...Option) (string, error) {
 
 // Strftime is the object that represents a compiled strftime pattern
 type Strftime struct {
-	pattern     string
-	compiled    appenderList
-	defaultSpec bool
+	pattern        string
+	compiled       appenderList
+	useScratchPool bool
 }
 
 // New creates a new Strftime object. If the compilation fails, then
@@ -252,7 +252,7 @@ func New(p string, options ...Option) (*Strftime, error) {
 		if run := compileDateClock(p); run.pattern != "" {
 			remainder = p[len(run.pattern):]
 			if remainder == "" && !run.names {
-				return &Strftime{pattern: p, compiled: appenderList{run.dateClock}, defaultSpec: true}, nil
+				return &Strftime{pattern: p, compiled: appenderList{run.dateClock}, useScratchPool: true}, nil
 			}
 			var offset Appender
 			switch remainder {
@@ -268,12 +268,12 @@ func New(p string, options ...Option) (*Strftime, error) {
 					list = append(list, offset)
 				}
 			case offset != nil:
-				return &Strftime{pattern: p, compiled: appenderList{run.dateClock, offset}, defaultSpec: true}, nil
+				return &Strftime{pattern: p, compiled: appenderList{run.dateClock, offset}, useScratchPool: true}, nil
 			default:
 				list = append(list, run.dateClock)
 			}
 			if remainder == "" || offset != nil {
-				return &Strftime{pattern: p, compiled: list, defaultSpec: true}, nil
+				return &Strftime{pattern: p, compiled: list, useScratchPool: true}, nil
 			}
 		}
 	}
@@ -285,10 +285,14 @@ func New(p string, options ...Option) (*Strftime, error) {
 		return nil, fmt.Errorf("failed to compile format: %w", err)
 	}
 
+	useScratchPool := len(options) == 0
+	if !useScratchPool {
+		_, useScratchPool = ds.(*localeSpecifications)
+	}
 	return &Strftime{
-		pattern:     p,
-		compiled:    h.finish(),
-		defaultSpec: len(options) == 0,
+		pattern:        p,
+		compiled:       h.finish(),
+		useScratchPool: useScratchPool,
 	}, nil
 }
 
@@ -303,7 +307,7 @@ func (f *Strftime) Format(dst io.Writer, t time.Time) error {
 	var b []byte
 	bufLen := len(f.pattern) + 10
 	if bufLen < formatStringBufferSize {
-		if f.defaultSpec {
+		if f.useScratchPool {
 			buf, _ := defaultFormatScratch.Get().(*[formatStringBufferSize]byte)
 			_, err := dst.Write(f.format(buf[:0], t))
 			defaultFormatScratch.Put(buf)
@@ -347,7 +351,7 @@ func (f *Strftime) FormatString(t time.Time) string {
 	var b []byte
 	bufLen := len(f.pattern) + 10
 	if bufLen < formatStringBufferSize {
-		if f.defaultSpec {
+		if f.useScratchPool {
 			buf, _ := defaultFormatScratch.Get().(*[formatStringBufferSize]byte)
 			result := string(f.format(buf[:0], t))
 			defaultFormatScratch.Put(buf)
