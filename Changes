@@ -1,6 +1,12 @@
 Changes
 =======
 
+v1.2.3 - 08 Dec 2026
+[Performance]
+  * Speed up string output for patterns that compile to a single Go time
+    layout, such as `%Y-%m-%d %H:%M:%S %Z`. This also removes the slowdown
+    v1.2.2 had for string output of some of these patterns. (#141)
+
 v1.2.2
 [Performance]
   * Speed up compiled date and time formats, including access-log and HTTP
