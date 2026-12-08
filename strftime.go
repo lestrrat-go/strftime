@@ -319,7 +319,13 @@ func (f *Strftime) Format(dst io.Writer, t time.Time) error {
 	if bufLen < formatStringBufferSize {
 		if f.useScratchPool {
 			buf, _ := defaultFormatScratch.Get().(*[formatStringBufferSize]byte)
-			_, err := dst.Write(f.format(buf[:0], t))
+			var out []byte
+			if layout, ok := f.singleLayout(); ok {
+				out = layout.Append(buf[:0], t)
+			} else {
+				out = f.format(buf[:0], t)
+			}
+			_, err := dst.Write(out)
 			defaultFormatScratch.Put(buf)
 			return err
 		}
@@ -348,6 +354,16 @@ func (f *Strftime) Dump(out io.Writer) {
 	f.compiled.dump(out)
 }
 
+// singleLayout reports whether the pattern compiled to one Go time layout.
+// Calling that appender directly avoids the dynamic dispatch in format.
+func (f *Strftime) singleLayout() (*stdlibFormat, bool) {
+	if len(f.compiled) != 1 {
+		return nil, false
+	}
+	layout, ok := f.compiled[0].(*stdlibFormat)
+	return layout, ok
+}
+
 func (f *Strftime) format(b []byte, t time.Time) []byte {
 	for _, w := range f.compiled {
 		b = w.Append(b, t)
@@ -361,6 +377,12 @@ func (f *Strftime) FormatString(t time.Time) string {
 	var b []byte
 	bufLen := len(f.pattern) + 10
 	if bufLen < formatStringBufferSize {
+		if layout, ok := f.singleLayout(); ok {
+			// A direct call keeps this scratch buffer on the stack, which
+			// costs less than a pool round trip.
+			var buf [formatStringBufferSize]byte
+			return string(layout.Append(buf[:0], t))
+		}
 		if f.useScratchPool {
 			buf, _ := defaultFormatScratch.Get().(*[formatStringBufferSize]byte)
 			result := string(f.format(buf[:0], t))
