@@ -278,16 +278,22 @@ func (b *appenderListBuilder) handleSpec(a Appender) {
 	b.add(a, "", false)
 }
 
-// Joining alphabetic fragments can extend a time layout token or stop an
-// abbreviated name from being recognized (for example, Mon + day or Mon + x).
+func isASCIILetter(c byte) bool {
+	return 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z'
+}
+
 func canCombineAtBoundary(last byte, right string) bool {
 	if len(right) == 0 {
 		return true
 	}
-	isLetter := func(c byte) bool {
-		return 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z'
+	// A literal underscore before _2 (%e, %v), or two before 2006
+	// (%Y, %F), would create Go's day-of-year token __2.
+	if last == '_' {
+		return right[0] != '_' && right[0] != '2'
 	}
-	return !isLetter(last) || !isLetter(right[0])
+	// Joining alphabetic fragments can extend a time layout token or stop an
+	// abbreviated name from being recognized (for example, Mon + day or Mon + x).
+	return !isASCIILetter(last) || !isASCIILetter(right[0])
 }
 
 func (b *appenderListBuilder) add(a Appender, text string, canJoin bool) {
