@@ -1,6 +1,13 @@
 Changes
 =======
 
+v1.2.4
+[Bug fixes]
+  * Keep a literal `_` before `%e` or `%v`, and `__` before `%Y` or `%F`, in
+    `New` and in `Format` without options. v1.2.0 through v1.2.3 printed the
+    day of the year there, so `%A_%e` gave `Tuesday 37` instead of
+    `Tuesday_ 6`. (#149)
+
 v1.2.3 - 08 Dec 2026
 [Performance]
   * Speed up string output for patterns that compile to a single Go time

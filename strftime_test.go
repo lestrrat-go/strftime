@@ -724,7 +724,7 @@ func TestFormat_WeekYearBoundaries(t *testing.T) {
 	}
 }
 
-func TestAbbreviatedNameLiteralSuffixes(t *testing.T) {
+func TestLiteralLayoutBoundaries(t *testing.T) {
 	date := time.Date(2024, time.February, 6, 0, 0, 0, 0, time.UTC)
 	for _, test := range []struct{ pattern, want string }{
 		{"%aday", "Tueday"},
@@ -735,6 +735,16 @@ func TestAbbreviatedNameLiteralSuffixes(t *testing.T) {
 		{"%huary", "Feb" + "uary"},
 		{"%a day", "Tue day"},
 		{"%b uary", "Feb uary"},
+		{"%A_%e", "Tuesday_ 6"},
+		{"_%v", "_ 6-Feb-2024"},
+		{"__%Y", "__2024"},
+		{"log__%F", "log__2024-02-06"},
+		{"%Y_%m_%d", "2024_02_06"},
+		{"log_%Y%m%d", "log_20240206"},
+		{"app_%F", "app_2024-02-06"},
+		{"%A_%Y", "Tuesday_2024"},
+		{"%A__%Y", "Tuesday__2024"},
+		{"%A__%F", "Tuesday__2024-02-06"},
 	} {
 		t.Run(test.pattern, func(t *testing.T) {
 			compiled, err := strftime.New(test.pattern)
