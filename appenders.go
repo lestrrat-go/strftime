@@ -258,7 +258,7 @@ type appenderListBuilder struct {
 
 func (b *appenderListBuilder) handleVerbatim(s string) {
 	canJoin := canCombine(s)
-	if b.canJoin && canJoin && canCombineAtBoundary(b.prevLast, s) {
+	if b.canJoin && canJoin && canCombineAtBoundary(b.prevLast, s) && !b.formsYearDay(s) {
 		// A joined literal contributes only its text.
 		b.add(nil, s, true)
 		return
@@ -286,18 +286,39 @@ func canCombineAtBoundary(last byte, right string) bool {
 	if len(right) == 0 {
 		return true
 	}
-	// A literal underscore before _2 (%e, %v), or two before 2006
-	// (%Y, %F), would create Go's day-of-year token __2.
-	if last == '_' {
-		return right[0] != '_' && right[0] != '2'
-	}
 	// Joining alphabetic fragments can extend a time layout token or stop an
 	// abbreviated name from being recognized (for example, Mon + day or Mon + x).
 	return !isASCIILetter(last) || !isASCIILetter(right[0])
 }
 
+// formsYearDay reports whether joining text to the current run would change how
+// Go reads an underscore: "__2" is the day of the year, and "_2" is the day of
+// the month. "_2006" is safe to join, because Go reads it as "_" and the year.
+// The caller must only call this when the current run can be joined.
+func (b *appenderListBuilder) formsYearDay(text string) bool {
+	if b.prevLast != '_' || text == "" {
+		return false
+	}
+	if strings.HasPrefix(text, "_2") {
+		return true
+	}
+	if text[0] != '2' {
+		return false
+	}
+	if !strings.HasPrefix(text, "2006") {
+		return true
+	}
+	// "2006" forms "__2006" only after two underscores.
+	if b.joined {
+		return len(b.layout) > 1 && b.layout[len(b.layout)-2] == '_'
+	}
+	list := b.appenders()
+	prev, _ := list[len(list)-1].(combiner)
+	return strings.HasSuffix(prev.str(), "__")
+}
+
 func (b *appenderListBuilder) add(a Appender, text string, canJoin bool) {
-	if b.canJoin && canJoin && canCombineAtBoundary(b.prevLast, text) {
+	if b.canJoin && canJoin && canCombineAtBoundary(b.prevLast, text) && !b.formsYearDay(text) {
 		// Keep the original appender until the first join, then build the
 		// combined layout once for the entire run.
 		if !b.joined {

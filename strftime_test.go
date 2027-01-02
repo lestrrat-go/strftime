@@ -740,6 +740,11 @@ func TestLiteralLayoutBoundaries(t *testing.T) {
 		{"__%Y", "__2024"},
 		{"log__%F", "log__2024-02-06"},
 		{"%Y_%m_%d", "2024_02_06"},
+		{"log_%Y%m%d", "log_20240206"},
+		{"app_%F", "app_2024-02-06"},
+		{"%A_%Y", "Tuesday_2024"},
+		{"%A__%Y", "Tuesday__2024"},
+		{"%A__%F", "Tuesday__2024-02-06"},
 	} {
 		t.Run(test.pattern, func(t *testing.T) {
 			compiled, err := strftime.New(test.pattern)
